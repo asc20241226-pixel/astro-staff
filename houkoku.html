@@ -48,6 +48,16 @@ var tok = "", D = null, F = {};
 function $(i) { return document.getElementById(i); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function err(e) { alert2(e && e.message || e); }
+function alert2ok(t) { var b = $("msg"); if (b) b.innerHTML = '<div class="done">' + esc(t) + "</div>"; }
+function geo() {
+  return new Promise(function (ok) {
+    if (!D || !D.emp || !navigator.geolocation) return ok("");
+    var done = false, t = setTimeout(function () { if (!done) { done = true; ok(""); } }, 6000);
+    navigator.geolocation.getCurrentPosition(function (p) { if (done) return; done = true; clearTimeout(t);
+      ok("https://www.google.com/maps?q=" + p.coords.latitude.toFixed(6) + "," + p.coords.longitude.toFixed(6)); },
+      function () { if (!done) { done = true; clearTimeout(t); ok(""); } }, { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 });
+  });
+}
 function alert2(t) { var b = $("msg"); if (b) { b.innerHTML = '<span class="ng">' + esc(t) + "</span>"; b.scrollIntoView({ block: "center" }); } else $("app").innerHTML = '<div class="empty"><span class="ng">' + esc(t) + "</span></div>"; }
 function call(fn, args, ok, fail) {
   fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn: fn, args: args }) })
@@ -69,7 +79,7 @@ function start(d) {
   D = d;
   if (!d.ok) { $("app").innerHTML = '<div class="empty">まだ名簿の登録が済んでいないため、報告できません。<br>管制に連絡してください。</div>'; return; }
   $("who").textContent = d.staff.name + " さん";
-  if (!d.items.length) { $("app").innerHTML = '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>'; return; }
+  if (!d.items.length && !d.emp) { $("app").innerHTML = '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>'; return; }
   d.items.forEach(function (it) {
     F[it.id] = { ot: null, end: "", transport: null, lines: {}, fare: "", st: it.stations[0] || "" };
   });
@@ -79,9 +89,20 @@ function head(it) {
   return '<div class="top"><div class="dt">' + esc(it.md) + '</div><span class="sh ' + (it.shift === "夜勤" ? "n" : "d") + '">' + esc(it.shift) + "</span></div>" +
     '<div class="site">' + esc(it.site) + '</div><div class="sub">予定 ' + esc(it.start) + "〜" + esc(it.end) + (it.event ? "　／イベント" : "") + "</div>";
 }
-function draw() {
-  $("app").innerHTML = D.items.map(MODE === "done" ? doneCard : startCard).join("") + '<div id="msg"></div>';
+function punchCard() {
+  if (!D.emp) return "";
+  var p = D.punch || {}, st = p.open ? "出勤中（" + esc(p.open.inAt) + " から）" : p.todayOut ? "今日は退勤済み（" + esc(p.todayIn) + "〜" + esc(p.todayOut) + "）" : "まだ出勤していません";
+  var h = '<div class="card' + (p.todayOut ? " ok" : "") + '"><div class="top"><div class="dt">出勤・退勤</div></div><div class="sub" style="margin-top:6px;font-weight:700">' + st + "</div>";
+  var undone = D.items.filter(function (x) { return !x.doneAt; }).length;
+  if (MODE !== "done" && !p.open && !p.todayIn) h += D.items.length ? '<div class="note">現場の「出発しました」を押すと、出勤も一緒に記録されます。現場に行かない日はこちら：</div><button class="go" data-punch="in" style="background:#1A7F4B;color:#fff">出勤</button>' : '<button class="go" data-punch="in" style="background:#1A7F4B;color:#fff">出勤</button>';
+  if (MODE === "done" && p.open && !undone) h += '<button class="go" data-punch="out" style="background:#0E1428;color:#fff">退勤</button>';
+  if (MODE === "done" && p.open && undone) h += '<div class="note">現場の完了報告を押すと、退勤も一緒に記録されます。</div>';
+  return h + "</div>";
 }
+function draw() {
+  $("app").innerHTML = punchCard() + D.items.map(MODE === "done" ? doneCard : startCard).join("") + '<div id="msg"></div>';
+}
+function refresh() { call("reportInit", [tok], function (d) { D.punch = d.punch; draw(); }); }
 function startCard(it) {
   return '<div class="card' + (it.departAt ? " ok" : "") + '">' + head(it) +
     (it.departAt ? '<div class="done">✅ ' + tm(it.departAt) + " に出発報告しました</div>"
@@ -124,9 +145,13 @@ document.addEventListener("click", function (e) {
   if (b.dataset.same) { var it = item(b.dataset.same), g = F[it.id]; g.fare = it.last.fare; g.sameRoute = it.last.route; return send(it); }
   if (b.dataset.dep) {
     b.disabled = true; b.textContent = "送っています…";
-    return call("reportDepart", [tok, b.dataset.dep], function (r) { item(b.dataset.dep).departAt = new Date().toISOString(); chat("只今出発しました"); draw(); }, function () { b.disabled = false; b.textContent = "🚃 出発しました"; });
+    return geo().then(function (g) { call("reportDepart", [tok, b.dataset.dep, g], function (r) { item(b.dataset.dep).departAt = new Date().toISOString(); chat("只今出発しました"); if (D.emp) refresh(); else draw(); }, function () { b.disabled = false; b.textContent = "🚃 出発しました"; }); });
   }
   if (b.dataset.done) return send(item(b.dataset.done));
+  if (b.dataset.punch) {
+    b.disabled = true; b.textContent = "記録しています…";
+    return geo().then(function (g) { call("punch", [tok, b.dataset.punch, g], function (r) { refresh(); setTimeout(function () { alert2ok(r.msg); }, 50); }, function () { draw(); }); });
+  }
 });
 document.addEventListener("change", function (e) {
   var t = e.target;
@@ -150,11 +175,12 @@ function send(it) {
     o.transport = f.transport;
   }
   var btn = document.querySelector('[data-done="' + it.id + '"]'); if (btn) { btn.disabled = true; btn.textContent = "送っています…"; }
-  call("reportDone", [tok, it.id, o], function (r) {
+  o.clockOut = !!D.emp && D.items.filter(function (x) { return !x.doneAt && x.id !== it.id; }).length === 0;
+  geo().then(function (g) { call("reportDone", [tok, it.id, o, g], function (r) {
     it.doneAt = new Date().toISOString(); it.ot = r.ot; it.actualEnd = f.ot ? f.end : it.end;
     if (it.event) it.fare = f.fare; else it.transport = f.transport;
-    chat("業務完了いたしました"); draw();
-  }, function () { if (btn) { btn.disabled = false; btn.textContent = "✅ 業務完了を報告する"; } });
+    chat("業務完了いたしました"); if (D.emp) refresh(); else draw();
+  }, function () { if (btn) { btn.disabled = false; btn.textContent = "✅ 業務完了を報告する"; } }); });
 }
 </script>
 </body></html>
