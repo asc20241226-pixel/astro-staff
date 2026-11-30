@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASTRO 出勤・退勤</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:#F4F3EE;color:#141A2E}
+header{background:#111;color:#FFCC00;padding:14px 16px;font-weight:900;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+header span{color:#fff;font-size:13px;font-weight:700}
+.wrap{padding:16px;max-width:520px;margin:0 auto}
+.clock{text-align:center;font-size:44px;font-weight:900;margin:10px 0 2px;letter-spacing:1px}
+.date{text-align:center;color:#5A5F6B;font-weight:700;margin-bottom:16px}
+.state{background:#fff;border-radius:14px;padding:14px;border:1px solid #E4E2DA;line-height:1.8;font-weight:700;margin-bottom:16px}
+.btn{width:100%;height:72px;border:0;border-radius:16px;font-size:24px;font-weight:900;color:#fff;margin-bottom:12px}
+.in{background:#1A7F4B}.out{background:#0E1428}.btn:disabled{opacity:.35}
+.msg{text-align:center;font-weight:800;line-height:1.7;min-height:2em}
+.ok{color:#14532D}.ng{color:#8A1C14}
+.note{font-size:12px;color:#5A5F6B;line-height:1.6;margin-top:12px}
+</style></head>
+<body>
+<header>ASTRO 出勤・退勤<span id="who"></span></header>
+<div class="wrap" id="app"><div class="state">読み込み中…</div></div>
+<script>
+var LIFF_ID = "2012816036-dHnf7VvX";
+var API = "https://script.google.com/macros/s/AKfycbzeSjcZ-AmVS12Y68j64GarYDPBvpqBiwB93BIiYEXcLXIgVL8dcWgTwImy-OjYYxm8/exec";
+var tok = "", D = null;
+function $(i) { return document.getElementById(i); }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function call(fn, args) {
+  return fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn: fn, args: args }) })
+    .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); return j.result; });
+}
+function geo() {
+  return new Promise(function (ok) {
+    if (!navigator.geolocation) return ok("");
+    var done = false, t = setTimeout(function () { if (!done) { done = true; ok(""); } }, 6000);
+    navigator.geolocation.getCurrentPosition(function (p) { if (done) return; done = true; clearTimeout(t);
+      ok("https://www.google.com/maps?q=" + p.coords.latitude.toFixed(6) + "," + p.coords.longitude.toFixed(6)); },
+      function () { if (!done) { done = true; clearTimeout(t); ok(""); } }, { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 });
+  });
+}
+function tick() { var c = $("clk"); if (!c) return; var d = new Date(); c.textContent = d.getHours() + ":" + ("0" + d.getMinutes()).slice(-2); }
+setInterval(tick, 10000);
+
+liff.init({ liffId: LIFF_ID }).then(function () {
+  if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+  tok = liff.getIDToken(); load();
+}).catch(function (e) { $("app").innerHTML = '<div class="state ng">' + esc(e.message || e) + "</div>"; });
+
+function load(msg, bad) {
+  call("punchInit", [tok]).then(function (d) {
+    D = d;
+    if (!d.ok) {
+      $("app").innerHTML = '<div class="state">' + (d.reason === "notEmployee" ? esc(d.name) + " さん、この画面は社員・契約社員の方の出勤・退勤用です。<br>アルバイトの方は、いつもの「出発報告」「業務完了報告」を使ってください。"
+        : "まだ名簿の登録が済んでいないため、打刻できません。<br>管制・事務に連絡してください。") + "</div>";
+      return;
+    }
+    $("who").textContent = d.name + " さん";
+    var wd = ["日", "月", "火", "水", "木", "金", "土"], t = new Date();
+    var st = d.open ? "出勤中（" + esc(d.open.date.slice(5).replace("-", "/")) + " " + esc(d.open.inAt) + " から）"
+      : d.todayOut ? "今日は退勤済み（" + esc(d.todayIn) + "〜" + esc(d.todayOut) + "）" : "まだ出勤していません";
+    $("app").innerHTML = '<div class="clock" id="clk"></div><div class="date">' + (t.getMonth() + 1) + "月" + t.getDate() + "日（" + wd[t.getDay()] + "）</div>" +
+      '<div class="state">今の状態：' + st + "</div>" +
+      '<button class="btn in" id="bin"' + (d.open || d.todayIn ? " disabled" : "") + ">出勤</button>" +
+      '<button class="btn out" id="bout"' + (d.open ? "" : " disabled") + ">退勤</button>" +
+      '<div class="msg ' + (bad ? "ng" : "ok") + '" id="msg">' + esc(msg || "") + "</div>" +
+      '<div class="note">押した時刻と、位置情報（許可した場合）が記録されます。押し忘れ・押し間違いは管制・事務に伝えてください。</div>';
+    tick();
+    $("bin").onclick = function () { go("in"); };
+    $("bout").onclick = function () { go("out"); };
+  }).catch(function (e) { $("app").innerHTML = '<div class="state ng">' + esc(e.message) + "</div>"; });
+}
+function go(kind) {
+  $("bin").disabled = true; $("bout").disabled = true;
+  $("msg").className = "msg ok"; $("msg").textContent = kind === "in" ? "出勤を記録しています…" : "退勤を記録しています…";
+  geo().then(function (g) { return call("punch", [tok, kind, g]); })
+    .then(function (r) { load(r.msg); })
+    .catch(function (e) { load(e.message, true); });
+}
+</script>
+</body></html>
