@@ -64,20 +64,20 @@ function start(d) {
     fld("生年月日", "birthday", "date", 1) + fld("電話番号", "tel", "tel", 1, "例：090-1234-5678") + fld("メールアドレス", "email", "email", 0) +
     fld("郵便番号（入れると住所が途中まで入ります）", "zip", "tel", 0, "例：564-0044") + '<div class="note" id="zipmsg"></div><label class="f" for="address">住所<em>必須</em></label><textarea id="address" placeholder="番地・建物名・部屋番号まで"></textarea>' +
     fld("入社日（わかる人だけ）", "hire_date", "date", 0) + "</div>";
-  h += '<div class="card"><h2>通勤</h2>' + fld("自宅からの最寄り駅", "station", "text", 0, "例：江坂") +
-    '<label class="f" for="dest">交通費を調べる（行き先の駅）</label><div style="display:flex;gap:6px"><input type="text" id="dest" value="江坂" style="flex:1"><button type="button" id="yahoo" style="flex:none;height:46px;padding:0 12px;border:1.5px solid #141A2E;background:#fff;border-radius:10px;font-weight:800;font-size:13px">Yahoo!乗換案内で調べる</button></div>' +
+  h += '<div class="card"><h2>通勤</h2>' + fld("自宅からの最寄り駅", "station", "text", 1, "例：江坂") +
+    '<div id="shainbox" class="hide"><label class="f" for="dest">交通費を調べる（行き先の駅）</label><div style="display:flex;gap:6px"><input type="text" id="dest" value="江坂" style="flex:1"><button type="button" id="yahoo" style="flex:none;height:46px;padding:0 12px;border:1.5px solid #141A2E;background:#fff;border-radius:10px;font-weight:800;font-size:13px">Yahoo!乗換案内で調べる</button></div>' +
     '<div class="note">自宅の最寄り駅から行き先までの運賃を調べて、下の「片道の交通費」に入れてください。</div>' +
     '<label class="f" for="commute">通勤の方法</label><select id="commute"><option value="">選んでください</option><option>電車・バス</option><option>バイク</option><option>自家用車</option><option>自転車・徒歩</option><option>その他</option></select>' +
-    fld("片道の交通費（電車・バス・円）", "fare_oneway", "number", 0) +
+    fld("片道の交通費（電車・バス・円）", "fare_oneway", "number", 0) + '</div>' +
     '<label class="f" for="drive_license">運転免許</label><select id="drive_license"><option value="">選んでください</option><option>普通（AT限定）</option><option>普通</option><option>準中型・中型以上</option><option>持っていない</option></select></div>';
   h += '<div class="card"><h2>警備の経験・資格</h2><label class="f">警備の経験<em>必須</em></label>' + seg("experience", ["未経験", "経験者"], 1) +
     '<div id="expbox" class="hide">' + fld("経験年数（年）", "exp_years", "number", 0) + fld("前の警備会社", "prev_company", "text", 0) + "</div>" +
     '<label class="f">持っている警備の資格</label>' + ["交通誘導2級", "交通誘導1級", "雑踏2級", "雑踏1級", "施設2級", "施設1級", "指導教育責任者"].map(function (x) { return '<label class="chk"><input type="checkbox" name="licenses" value="' + x + '">' + x + "</label>"; }).join("") +
     '<label class="f">資格証・修了証の写真</label><input type="file" accept="image/*" multiple data-f="license_files"><div class="files" id="pv_license_files"></div></div>';
-  h += '<div class="card"><h2>緊急連絡先</h2>' + fld("氏名", "emg_name", "text", 0) + fld("続柄", "emg_rel", "text", 0, "例：母") + fld("電話番号", "emg_tel", "tel", 0) + "</div>";
-  h += '<div class="card"><h2>給与の振込先</h2>' + fld("銀行名", "bank_name", "text", 0, "例：北おおさか信用金庫") + fld("支店名", "bank_branch", "text", 0) +
-    '<label class="f">口座の種類</label>' + seg("bank_type", ["普通", "当座"], 0) + fld("口座番号", "bank_no", "tel", 0) + fld("口座名義（カナ）", "bank_holder", "text", 0, "例：ヤマダ タロウ") + "</div>";
-  h += '<div class="card"><h2>本人確認書類</h2><div class="note">運転免許証・マイナンバーカードの表面・保険証などの写真。<b>マイナンバーカードは表面だけ</b>（裏面の番号は写さないでください）。</div><input type="file" accept="image/*" multiple data-f="id_files"><div class="files" id="pv_id_files"></div></div>';
+  h += '<div class="card"><h2>緊急連絡先</h2>' + fld("氏名", "emg_name", "text", 1) + fld("続柄", "emg_rel", "text", 1, "例：母") + fld("電話番号", "emg_tel", "tel", 1) + "</div>";
+  h += '<div class="card"><h2>給与の振込先</h2>' + fld("銀行名", "bank_name", "text", 1, "例：北おおさか信用金庫") + fld("支店名", "bank_branch", "text", 1) +
+    '<label class="f">口座の種類<em>必須</em></label>' + seg("bank_type", ["普通", "当座"], 1) + fld("口座番号", "bank_no", "tel", 1) + fld("口座名義（カナ）", "bank_holder", "text", 1, "例：ヤマダ タロウ") + "</div>";
+  h += '<div class="card"><h2>本人確認書類<em style="font-size:12px;margin-left:6px">必須</em></h2><div class="note">運転免許証・マイナンバーカードの表面・保険証などの写真。<b>マイナンバーカードは表面だけ</b>（裏面の番号は写さないでください）。</div><input type="file" accept="image/*" multiple data-f="id_files"><div class="files" id="pv_id_files"></div></div>';
   h += '<div class="card"><h2>個人情報の取り扱い</h2><div class="pv">' +
     "<b>使いみち</b>・氏名・生年月日・住所・電話・メール：本人確認、連絡、警備員名簿の作成<br>・緊急連絡先：事故やケガなど、もしものときの連絡<br>・振込先口座：給与の振込<br>・最寄り駅・通勤方法・交通費：交通費の支払い、現場の割り当て<br>・警備の資格・経験：資格が必要な現場への配置、法令で決められた教育の記録<br>・本人確認書類・資格証の写真：本人と資格の確認<br>・LINEのID：本人確認と、シフト・配置のお知らせ" +
     "<b>扱い方</b>・上の目的以外には使いません。法令で必要な場合をのぞき、本人の同意なく社外に出しません。<br>・見られるのは会社の管理担当（管理者・管制・事務）だけです。現場リーダーやほかのスタッフには見えません。<br>・会社が契約しているクラウドサービス（kintone など）に保管します。<br>・退職後は、法令で決められた期間保管したあと削除します。<br>・確認・訂正・削除をしたいときは、管制まで連絡してください。<br>・マイナンバーはこの登録では集めません。" +
@@ -85,6 +85,7 @@ function start(d) {
     '<label class="chk"><input type="checkbox" id="pledge">警備業法第3条の欠格事由（警備員になれない条件）に当てはまりません</label></div>';
   h += '<div id="msg" class="card hide"></div><div class="foot"><button id="go">この内容で登録する</button></div>';
   $("app").innerHTML = h;
+  document.querySelectorAll('input[name=reg_type]').forEach(function (r) { r.onchange = function () { $("shainbox").className = r.value === "社員" ? "" : "hide"; }; });
   document.querySelectorAll('input[name=experience]').forEach(function (r) { r.onchange = function () { $("expbox").className = r.value === "経験者" ? "" : "hide"; }; });
   $("zip").oninput = function () {
     var z = this.value.replace(/[^0-9０-９]/g, "").replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
@@ -132,15 +133,20 @@ function alertBox(t) { var m = $("msg"); m.className = "card"; m.innerHTML = '<s
 function val(id) { var e = $(id); return e ? e.value.trim() : ""; }
 function radio(n) { var e = document.querySelector('input[name=' + n + ']:checked'); return e ? e.value : ""; }
 function submit() {
-  var d = { reg_type: radio("reg_type"), experience: radio("experience"), bank_type: radio("bank_type") || "普通",
+  var d = { reg_type: radio("reg_type"), experience: radio("experience"), bank_type: radio("bank_type"),
     licenses: Array.prototype.map.call(document.querySelectorAll('input[name=licenses]:checked'), function (x) { return x.value; }),
     privacy: $("privacy").checked, pledge: $("pledge").checked };
   ["name", "kana", "birthday", "tel", "email", "zip", "address", "hire_date", "station", "commute", "fare_oneway", "drive_license", "exp_years", "prev_company",
     "emg_name", "emg_rel", "emg_tel", "bank_name", "bank_branch", "bank_no", "bank_holder"].forEach(function (k) { d[k] = val(k); });
+  if (d.reg_type !== "社員") { d.commute = ""; d.fare_oneway = ""; }
   var m = $("msg"); m.className = "card";
   var miss = [];
   if (!d.reg_type) miss.push("区分"); if (!d.name) miss.push("氏名"); if (!d.kana) miss.push("フリガナ"); if (!d.birthday) miss.push("生年月日");
   if (!d.tel) miss.push("電話番号"); if (!d.address) miss.push("住所"); if (!d.experience) miss.push("警備の経験");
+  if (!d.station) miss.push("自宅からの最寄り駅");
+  if (!d.emg_name) miss.push("緊急連絡先の氏名"); if (!d.emg_rel) miss.push("緊急連絡先の続柄"); if (!d.emg_tel) miss.push("緊急連絡先の電話番号");
+  if (!d.bank_name) miss.push("銀行名"); if (!d.bank_branch) miss.push("支店名"); if (!radio("bank_type")) miss.push("口座の種類"); if (!d.bank_no) miss.push("口座番号"); if (!d.bank_holder) miss.push("口座名義");
+  if (!FILES.id_files.length) miss.push("本人確認書類の写真");
   if (!d.privacy) miss.push("個人情報の同意"); if (!d.pledge) miss.push("誓約");
   if (miss.length) { m.innerHTML = '<span class="ng">まだ入っていません：' + miss.join("・") + "</span>"; m.scrollIntoView({ behavior: "smooth" }); return; }
   var b = $("go"); b.disabled = true; b.textContent = "送っています…";
