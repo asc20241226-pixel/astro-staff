@@ -54,7 +54,7 @@ liff.init({ liffId: LIFF_ID }).then(function () {
 }).catch(err);
 function start(d) {
   D = d;
-  if (!d.ok) { $("app").innerHTML = '<div class="empty">まだスタッフ登録が終わっていないため、使えません。<br>このトークに「お名前（フルネーム）」と「スマホで受け取れるメールアドレス」を送ってください。登録が終わると使えるようになります。</div>'; return; }
+  if (!d.ok) { $("app").innerHTML = '<div class="empty">まだスタッフ登録が終わっていないため、使えません。<br>メニュー上段まん中の「スタッフ登録」から登録してください。会社の確認が終わると使えるようになります。</div>'; return; }
   $("who").textContent = d.staff.name + " さん";
   if (!d.months.length) { $("app").innerHTML = '<div class="empty">まだ公開されたシフトはありません。<br>シフトが出たらLINEでお知らせします。</div>'; return; }
   cur = d.months.length - 1;

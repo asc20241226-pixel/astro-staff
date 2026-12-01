@@ -77,7 +77,7 @@ liff.init({ liffId: LIFF_ID }).then(function () {
 
 function start(d) {
   D = d;
-  if (!d.ok) { $("app").innerHTML = '<div class="empty">まだスタッフ登録が終わっていないため、使えません。<br>このトークに「お名前（フルネーム）」と「スマホで受け取れるメールアドレス」を送ってください。登録が終わると使えるようになります。</div>'; return; }
+  if (!d.ok) { $("app").innerHTML = '<div class="empty">まだスタッフ登録が終わっていないため、使えません。<br>メニュー上段まん中の「スタッフ登録」から登録してください。会社の確認が終わると使えるようになります。</div>'; return; }
   $("who").textContent = d.staff.name + " さん";
   if (!d.items.length && !d.emp) { $("app").innerHTML = '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>'; return; }
   d.items.forEach(function (it) {
