@@ -32,6 +32,14 @@ header span{color:#fff;font-size:13px;font-weight:700}
 .foot button{width:100%;height:52px;border:0;border-radius:12px;background:#FFCC00;font-size:17px;font-weight:900;color:#141A2E}
 .foot .done{text-align:center;font-weight:800;color:#14532D;padding:12px 0}
 .ng{color:#8A1C14;font-weight:700}
+.day.off{background:#F1F0EB;border-style:dashed}.day.off .dt{opacity:.55}
+.day.wait{border-left:5px solid #FFCC00}.day.today{box-shadow:0 0 0 2px #1D4ED8}
+.sh.b{background:#DCFCE7;color:#14532D}.sh.x{background:#E5E7EB;color:#5A5F6B}
+.st{font-size:11px;font-weight:900;border-radius:6px;padding:2px 7px;margin-top:8px;display:inline-block}
+.st.wait{background:#FFF7D1;color:#7C5200}.st.fix{background:#DBEAFE;color:#1E3A8A}.st.rest{background:#E5E7EB;color:#4B5563}
+.row{display:flex;gap:6px;font-size:13px;margin-top:6px}.row b{color:#5A5F6B;font-weight:700;min-width:3em}
+.badge{display:inline-block;font-size:12px;font-weight:900;border-radius:8px;padding:3px 9px;margin-right:6px}
+.badge.p{background:#DBEAFE;color:#1E3A8A}.badge.s{background:#FFF7D1;color:#7C5200}.badge.n{background:#FEE2E2;color:#8A1C14}
 </style></head>
 <body>
 <header>ASTRO マイシフト<span id="who"></span></header>
@@ -56,32 +64,64 @@ function start(d) {
   D = d;
   if (!d.ok) { $("app").innerHTML = '<div class="empty">まだスタッフ登録が終わっていないため、使えません。<br>メニュー上段まん中の「スタッフ登録」から登録してください。会社の確認が終わると使えるようになります。</div>'; return; }
   $("who").textContent = d.staff.name + " さん";
-  if (!d.months.length) { $("app").innerHTML = '<div class="empty">まだ公開されたシフトはありません。<br>シフトが出たらLINEでお知らせします。</div>'; return; }
-  cur = d.months.length - 1;
-  draw();
+  if (!d.months.length) { $("app").innerHTML = '<div class="empty">まだシフトはありません。</div>'; return; }
+  /* 最初に開く月：まだ確認していない公開済みの月 → 今月 */
+  cur = 0;
+  d.months.forEach(function (m, i) { if (m.published && !m.confirmedAt) cur = i; });
+  draw(true);
 }
-function draw() {
-  var m = D.months[cur], h = "";
-  if (D.months.length > 1) h += '<div class="tabs">' + D.months.map(function (x, i) { return '<button data-t="' + i + '"' + (i === cur ? ' class="on"' : "") + ">" + esc(x.title) + "</button>"; }).join("") + "</div>";
-  var act = m.items.filter(function (x) { return x.status !== "キャンセル"; });
-  var dn = act.filter(function (x) { return x.shift !== "夜勤"; }).length, nn = act.length - dn;
-  h += '<div class="sum">' + esc(m.title) + "の出勤 " + act.length + "日（日勤 " + dn + "・夜勤 " + nn + "）</div>";
-  if (!m.items.length) h += '<div class="empty">' + esc(m.title) + "は、まだ配置がありません。</div>";
-  m.items.forEach(function (x) {
+var WISH = { "日勤のみ": ["日勤", "d"], "夜勤のみ": ["夜勤", "n"], "日勤・夜勤ともに可": ["日勤・夜勤OK", "b"], "不可": ["×", "x"] };
+function mates(x) {
+  if (!x.same.length && !x.other.length) return "";
+  return '<div class="mates">' + (x.same.length ? "<b>同じ班：</b>" + x.same.map(esc).join("・") + "<br>" : "") + (x.other.length ? "<b>" + (x.same.length ? "同じ現場：" : "一緒に入る人：") + "</b>" + x.other.map(esc).join("・") : "") + "</div>";
+}
+function card(day, m) {
+  var wk = day.w === 0 ? " sun" : day.w === 6 ? " sat" : "", td = day.ds === D.today ? " today" : "", id = ' id="d' + day.ds + '"';
+  var w = WISH[day.wish];
+  /* 公開済みで、現場が決まった日 */
+  if (day.items.length) return day.items.map(function (x) {
     var cx = x.status === "キャンセル";
-    h += '<div class="day' + (x.changed ? " chg" : "") + (cx ? " cx" : "") + (x.w === 0 ? " sun" : x.w === 6 ? " sat" : "") + '">' +
-      '<div class="top"><span class="dt">' + esc(x.md) + (x.changed ? '<span class="tag chg">変更あり</span>' : "") + (cx ? '<span class="tag cx">中止</span>' : "") + (x.kankatsu ? '<span class="tag kk">管轄</span>' : "") + "</span>" +
-      '<span class="sh ' + (x.shift === "夜勤" ? "n" : "d") + '">' + esc(x.shift) + (x.time ? " " + esc(x.time) : "") + "</span></div>" +
+    return '<div class="day' + (x.changed ? " chg" : "") + (cx ? " cx" : "") + wk + td + '"' + id + '>' +
+      '<div class="top"><span class="dt">' + esc(day.md) + (x.changed ? '<span class="tag chg">変更あり</span>' : "") + (cx ? '<span class="tag cx">中止</span>' : "") + (x.kankatsu ? '<span class="tag kk">管轄</span>' : "") + "</span>" +
+      '<span class="sh ' + (x.shift === "夜勤" ? "n" : "d") + '">' + (x.shift === "夜勤" ? "🌙 " : "☀ ") + esc(x.shift) + "</span></div>" +
       '<div class="site">' + esc(x.site) + "</div>" + (x.client ? '<div class="sub">' + esc(x.client) + "</div>" : "") +
-      (x.memos.length ? '<div class="memo">' + x.memos.map(esc).join("<br>") + "</div>" : "") +
-      ((x.same.length || x.other.length) ? '<div class="mates">' + (x.same.length ? "<b>同じ班：</b>" + x.same.map(esc).join("・") + "<br>" : "") + (x.other.length ? "<b>" + (x.same.length ? "同じ現場：" : "一緒に入る人：") + "</b>" + x.other.map(esc).join("・") : "") + "</div>" : "") +
-      "</div>";
-  });
-  $("app").innerHTML = h;
-  var f = $("foot"); f.style.display = "block";
-  f.innerHTML = m.confirmedAt ? '<div class="done">' + esc(m.title) + "のシフトは " + esc(m.confirmedAt) + " に確認済みです ✅</div>" : '<button id="ok">' + esc(m.title) + "のシフトを確認しました</button>";
-  if ($("ok")) $("ok").onclick = function () { this.disabled = true; this.textContent = "送っています…"; call("myShiftConfirm", [tok, m.ym], function (r) { m.confirmedAt = r.at; draw(); }); };
+      '<div class="row"><b>時間</b>' + (x.time ? esc(x.time) : "現場の時間で（決まったらお知らせします）") + "</div>" +
+      (x.memos.length ? '<div class="memo">' + x.memos.map(esc).join("<br>") + "</div>" : "") + mates(x) +
+      '<span class="st fix">確定</span></div>';
+  }).join("");
+  /* 出られない日・まだ出していない日 */
+  if (!w || day.wish === "不可") return '<div class="day off' + wk + td + '"' + id + '><div class="top"><span class="dt">' + esc(day.md) + "</span>" +
+    '<span class="sh x">' + (w ? "× 出られない日" : "未提出") + "</span></div></div>";
+  /* 出られる日として提出済み（現場はまだ／公開後は配置なし） */
+  var night = day.wish === "夜勤のみ", both = day.wish === "日勤・夜勤ともに可";
+  return '<div class="day' + (m.published ? " off" : " wait") + wk + td + '"' + id + '>' +
+    '<div class="top"><span class="dt">' + esc(day.md) + "</span>" +
+    '<span class="sh ' + w[1] + '">' + (night ? "🌙 " : both ? "☀🌙 " : "☀ ") + esc(w[0]) + "</span></div>" +
+    (m.published
+      ? '<div class="row"><b>現場</b>この日は配置がありません（お休み）</div>'
+      : '<div class="site" style="color:#9A9DA6">現場：調整中</div><div class="row"><b>時間</b>調整中（' + (both ? "日勤・夜勤どちらでもOK" : night ? "夜勤で希望" : "日勤で希望") + "）</div>") +
+    '<span class="st ' + (m.published ? "rest" : "wait") + '">' + (m.published ? "提出済み・配置なし" : "提出済み・シフトが出たら現場と時間が入ります") + "</span></div>";
 }
-document.addEventListener("click", function (e) { var t = e.target; if (t.dataset && t.dataset.t != null) { cur = +t.dataset.t; draw(); } });
+function draw(jump) {
+  var m = D.months[cur], h = "";
+  if (D.months.length > 1) h += '<div class="tabs">' + D.months.map(function (x, i) { return '<button data-t="' + i + '"' + (i === cur ? ' class="on"' : "") + ">" + esc(x.title) + (x.published ? "（確定）" : x.submitted ? "（提出済）" : "") + "</button>"; }).join("") + "</div>";
+  var placed = [], wishN = 0;
+  m.days.forEach(function (d) { d.items.forEach(function (x) { if (x.status !== "キャンセル") placed.push(x); }); if (d.wish && d.wish !== "不可") wishN++; });
+  var dn = placed.filter(function (x) { return x.shift !== "夜勤"; }).length;
+  h += '<div class="sum">' +
+    (m.published ? '<span class="badge p">シフト確定</span>出勤 ' + placed.length + "日（日勤 " + dn + "・夜勤 " + (placed.length - dn) + "）" : "") +
+    (m.submitted ? (m.published ? "<br>" : "") + '<span class="badge s">提出済み' + (m.submittedAt ? " " + esc(m.submittedAt) : "") + "</span>出られる日 " + wishN + "日" + (m.published ? "" : "<br>現場・時間・一緒に入る人は、シフトが出たら入ります（LINEでお知らせします）。") : (m.published ? "" : '<span class="badge n">まだ出していません</span>メニューの「シフト提出」から出してください。')) +
+    "</div>";
+  m.days.forEach(function (d) { h += card(d, m); });
+  $("app").innerHTML = h;
+  var f = $("foot");
+  if (m.published) {
+    f.style.display = "block";
+    f.innerHTML = m.confirmedAt ? '<div class="done">' + esc(m.title) + "のシフトは " + esc(m.confirmedAt) + " に確認済みです ✅</div>" : '<button id="ok">' + esc(m.title) + "のシフトを確認しました</button>";
+    if ($("ok")) $("ok").onclick = function () { this.disabled = true; this.textContent = "送っています…"; call("myShiftConfirm", [tok, m.ym], function (r) { m.confirmedAt = r.at; draw(); }); };
+  } else f.style.display = "none";
+  if (jump) { var t = $("d" + D.today); if (t) setTimeout(function () { t.scrollIntoView({ block: "center" }); }, 50); }
+}
+document.addEventListener("click", function (e) { var t = e.target; if (t.dataset && t.dataset.t != null) { cur = +t.dataset.t; draw(); window.scrollTo(0, 0); } });
 </script>
 </body></html>
