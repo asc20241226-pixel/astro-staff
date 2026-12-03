@@ -79,10 +79,11 @@ function card(day, m) {
   var wk = day.w === 0 ? " sun" : day.w === 6 ? " sat" : "", td = day.ds === D.today ? " today" : "", id = ' id="d' + day.ds + '"';
   var w = WISH[day.wish];
   /* 公開済みで、現場が決まった日 */
-  if (day.items.length) return day.items.map(function (x) {
-    var cx = x.status === "キャンセル";
+  var two = day.items.filter(function (x) { return x.status !== "キャンセル"; }).length > 1;
+  if (day.items.length) return day.items.slice().sort(function (a, b) { return (a.shift === "夜勤" ? 1 : 0) - (b.shift === "夜勤" ? 1 : 0); }).map(function (x, i) {
+    var cx = x.status === "キャンセル"; if (i > 0) id = "";
     return '<div class="day' + (x.changed ? " chg" : "") + (cx ? " cx" : "") + wk + td + '"' + id + '>' +
-      '<div class="top"><span class="dt">' + esc(day.md) + (x.changed ? '<span class="tag chg">変更あり</span>' : "") + (cx ? '<span class="tag cx">中止</span>' : "") + (x.kankatsu ? '<span class="tag kk">管轄</span>' : "") + "</span>" +
+      '<div class="top"><span class="dt">' + esc(day.md) + (x.changed ? '<span class="tag chg">変更あり</span>' : "") + (cx ? '<span class="tag cx">中止</span>' : "") + (x.kankatsu ? '<span class="tag kk">管轄</span>' : "") + (two && !cx ? '<span class="tag" style="background:#7C3AED;color:#fff">この日' + (i + 1) + '回目</span>' : "") + "</span>" +
       '<span class="sh ' + (x.shift === "夜勤" ? "n" : "d") + '">' + (x.shift === "夜勤" ? "🌙 " : "☀ ") + esc(x.shift) + "</span></div>" +
       '<div class="site">' + esc(x.site) + "</div>" + (x.client ? '<div class="sub">' + esc(x.client) + "</div>" : "") +
       '<div class="row"><b>時間</b>' + (x.time ? esc(x.time) : "現場の時間で（決まったらお知らせします）") + "</div>" +
@@ -107,9 +108,11 @@ function draw(jump) {
   if (D.months.length > 1) h += '<div class="tabs">' + D.months.map(function (x, i) { return '<button data-t="' + i + '"' + (i === cur ? ' class="on"' : "") + ">" + esc(x.title) + (x.published ? "（確定）" : x.submitted ? "（提出済）" : "") + "</button>"; }).join("") + "</div>";
   var placed = [], wishN = 0;
   m.days.forEach(function (d) { d.items.forEach(function (x) { if (x.status !== "キャンセル") placed.push(x); }); if (d.wish && d.wish !== "不可") wishN++; });
-  var dn = placed.filter(function (x) { return x.shift !== "夜勤"; }).length;
+  var dn = placed.filter(function (x) { return x.shift !== "夜勤"; }).length, pdays = {};
+  placed.forEach(function (x) { pdays[x.ds] = (pdays[x.ds] || 0) + 1; });
+  var nd = Object.keys(pdays).length, both = Object.keys(pdays).filter(function (d) { return pdays[d] > 1; }).length;
   h += '<div class="sum">' +
-    (m.published ? '<span class="badge p">シフト確定</span>出勤 ' + placed.length + "日（日勤 " + dn + "・夜勤 " + (placed.length - dn) + "）" : "") +
+    (m.published ? '<span class="badge p">シフト確定</span>出勤 ' + nd + "日（日勤 " + dn + "回・夜勤 " + (placed.length - dn) + "回" + (both ? "・同じ日に日勤＋夜勤 " + both + "日" : "") + "）" : "") +
     (m.submitted ? (m.published ? "<br>" : "") + '<span class="badge s">提出済み' + (m.submittedAt ? " " + esc(m.submittedAt) : "") + "</span>出られる日 " + wishN + "日" + (m.published ? "" : "<br>現場・時間・一緒に入る人は、シフトが出たら入ります（LINEでお知らせします）。") : (m.published ? "" : '<span class="badge n">まだ出していません</span>メニューの「シフト提出」から出してください。')) +
     "</div>";
   m.days.forEach(function (d) { h += card(d, m); });
