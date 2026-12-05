@@ -79,6 +79,8 @@ function start(d) {
   D = d;
   if (!d.ok) { $("app").innerHTML = '<div class="empty">まだスタッフ登録が終わっていないため、使えません。<br>メニュー上段まん中の「スタッフ登録」から登録してください。会社の確認が終わると使えるようになります。</div>'; return; }
   $("who").textContent = d.staff.name + " さん";
+  /* 出発報告では、報告し忘れ（前の日以前）の勤務は出さない */
+  if (MODE !== "done") d.items = d.items.filter(function (x) { return !x.late; });
   if (!d.items.length && !d.emp) { $("app").innerHTML = '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>'; return; }
   d.items.forEach(function (it) {
     F[it.id] = { ot: null, end: "", transport: null, lines: {}, fare: "", st: it.stations[0] || "" };
@@ -93,14 +95,25 @@ function punchCard() {
   if (!D.emp) return "";
   var p = D.punch || {}, st = p.open ? "出勤中（" + esc(p.open.inAt) + " から）" : p.todayOut ? "今日は退勤済み（" + esc(p.todayIn) + "〜" + esc(p.todayOut) + "）" : "まだ出勤していません";
   var h = '<div class="card' + (p.todayOut ? " ok" : "") + '"><div class="top"><div class="dt">出勤・退勤</div></div><div class="sub" style="margin-top:6px;font-weight:700">' + st + "</div>";
-  var undone = D.items.filter(function (x) { return !x.doneAt; }).length;
+  var undone = D.items.filter(function (x) { return !x.doneAt && !x.late; }).length;
   if (MODE !== "done" && !p.open && !p.todayIn) h += D.items.length ? '<div class="note">現場の「出発しました」を押すと、出勤も一緒に記録されます。現場に行かない日はこちら：</div><button class="go" data-punch="in" style="background:#1A7F4B;color:#fff">出勤</button>' : '<button class="go" data-punch="in" style="background:#1A7F4B;color:#fff">出勤</button>';
   if (MODE === "done" && p.open && !undone) h += '<button class="go" data-punch="out" style="background:#0E1428;color:#fff">退勤</button>';
   if (MODE === "done" && p.open && undone) h += '<div class="note">現場の完了報告を押すと、退勤も一緒に記録されます。</div>';
   return h + "</div>";
 }
 function draw() {
-  $("app").innerHTML = punchCard() + D.items.map(MODE === "done" ? doneCard : startCard).join("") + '<div id="msg"></div>';
+  if (MODE !== "done") { $("app").innerHTML = punchCard() + D.items.map(startCard).join("") + '<div id="msg"></div>'; return; }
+  var now = D.items.filter(function (x) { return !x.late; }), late = D.items.filter(function (x) { return x.late; });
+  var h = punchCard();
+  if (late.length) {
+    var left = late.filter(function (x) { return !x.doneAt; }).length;
+    h += '<div class="card" style="border:2px solid #E5322D;background:#FFF5F5"><div class="dt" style="color:#B42318">⚠ まだ報告していない勤務' + (left ? '（' + left + '件）' : '') + '</div>' +
+      '<div class="sub" style="margin-top:4px">業務完了報告は、仕事が終わったらその日のうちに送ってください。遅れた分は、下から送れます（7日前まで）。</div></div>';
+    h += late.map(doneCard).join("");
+    h += '<div class="dt" style="margin:14px 2px 6px">今日の配置</div>';
+  }
+  h += now.length ? now.map(doneCard).join("") : (late.length ? '<div class="empty" style="padding:12px">今日の配置はありません。</div>' : '');
+  $("app").innerHTML = h + '<div id="msg"></div>';
 }
 function refresh() { call("reportInit", [tok], function (d) { D.punch = d.punch; draw(); }); }
 function startCard(it) {
@@ -175,7 +188,7 @@ function send(it) {
     o.transport = f.transport;
   }
   var btn = document.querySelector('[data-done="' + it.id + '"]'); if (btn) { btn.disabled = true; btn.textContent = "送っています…"; }
-  o.clockOut = !!D.emp && D.items.filter(function (x) { return !x.doneAt && x.id !== it.id; }).length === 0;
+  o.clockOut = !!D.emp && !it.late && D.items.filter(function (x) { return !x.doneAt && !x.late && x.id !== it.id; }).length === 0;
   geo().then(function (g) { call("reportDone", [tok, it.id, o, g], function (r) {
     it.doneAt = new Date().toISOString(); it.ot = r.ot; it.actualEnd = f.ot ? f.end : it.end;
     if (it.event) it.fare = f.fare; else it.transport = f.transport;
