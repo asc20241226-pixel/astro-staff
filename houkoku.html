@@ -41,9 +41,9 @@ select,input{width:100%;height:46px;border-radius:10px;border:1.5px solid #9CA3A
 <script>
 var LIFF_ID = "2012816036-dHnf7VvX";
 var API = "https://script.google.com/macros/s/AKfycbzeSjcZ-AmVS12Y68j64GarYDPBvpqBiwB93BIiYEXcLXIgVL8dcWgTwImy-OjYYxm8/exec";
-var SEND_CHAT = false;  /* true にすると、押したときにチャットにも「只今出発しました」等を流す */
+var SEND_CHAT = true;   /* true にすると、押したときにチャットにも「只今出発しました」等を流す */
 var LINES = ["JR", "阪急", "阪神", "京阪", "近鉄", "南海", "大阪メトロ", "北大阪急行", "大阪モノレール", "泉北高速", "能勢電鉄", "神戸市営地下鉄", "京都市営地下鉄", "山陽電鉄", "市バス", "その他のバス", "その他"];
-var MODE = /m=done/.test(location.search + location.hash) ? "done" : "start";
+var MODE = /m=done/.test(location.search + location.hash) ? "done" : /m=arrive/.test(location.search + location.hash) ? "arrive" : "start";
 var tok = "", D = null, F = {};
 function $(i) { return document.getElementById(i); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -58,6 +58,14 @@ function geo() {
       function () { if (!done) { done = true; clearTimeout(t); ok(""); } }, { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 });
   });
 }
+function pos() {
+  return new Promise(function (ok) {
+    if (!navigator.geolocation) return ok(null);
+    var done = false, t = setTimeout(function () { if (!done) { done = true; ok(null); } }, 12000);
+    navigator.geolocation.getCurrentPosition(function (p) { if (done) return; done = true; clearTimeout(t); ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) }); },
+      function () { if (!done) { done = true; clearTimeout(t); ok(null); } }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+  });
+}
 function alert2(t) { var b = $("msg"); if (b) { b.innerHTML = '<span class="ng">' + esc(t) + "</span>"; b.scrollIntoView({ block: "center" }); } else $("app").innerHTML = '<div class="empty"><span class="ng">' + esc(t) + "</span></div>"; }
 function call(fn, args, ok, fail) {
   fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ fn: fn, args: args }) })
@@ -68,7 +76,7 @@ function tm(iso) { if (!iso) return ""; var d = new Date(iso); return d.getHours
 function hm(m) { m = (m + 1440) % 1440; return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
 function min(t) { var p = String(t || "0:0").split(":"); return (+p[0]) * 60 + (+p[1]); }
 
-$("ttl").textContent = MODE === "done" ? "ASTRO 業務完了報告" : "ASTRO 出発報告";
+$("ttl").textContent = MODE === "done" ? "ASTRO 業務完了報告" : MODE === "arrive" ? "ASTRO 現着報告" : "ASTRO 出発報告";
 document.title = $("ttl").textContent;
 liff.init({ liffId: LIFF_ID }).then(function () {
   if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
@@ -83,7 +91,8 @@ function start(d) {
   if (MODE !== "done") d.items = d.items.filter(function (x) { return !x.late; });
   if (!d.items.length && !d.emp) { $("app").innerHTML = '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>'; return; }
   d.items.forEach(function (it) {
-    F[it.id] = { ot: null, end: "", transport: null, lines: {}, fare: "", st: it.stations[0] || "" };
+    F[it.id] = { ot: null, end: "", transport: null, lines: {}, fare: "", st: it.stations[0] || "", how: null, endEarly: "", earlyMin: "", late: null, lateMin: "", others: {} };
+    (it.others || []).forEach(function (o) { F[it.id].others[o.id] = { late: "", otEnd: "" }; });
   });
   draw();
 }
@@ -102,6 +111,7 @@ function punchCard() {
   return h + "</div>";
 }
 function draw() {
+  if (MODE === "arrive") { $("app").innerHTML = (D.items.length ? D.items.map(arriveCard).join("") : '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>') + '<div id="msg"></div>'; return; }
   if (MODE !== "done") { $("app").innerHTML = punchCard() + D.items.map(startCard).join("") + '<div id="msg"></div>'; return; }
   var now = D.items.filter(function (x) { return !x.late; }), late = D.items.filter(function (x) { return x.late; });
   var h = punchCard();
@@ -113,6 +123,7 @@ function draw() {
     h += '<div class="dt" style="margin:14px 2px 6px">今日の配置</div>';
   }
   h += now.length ? now.map(doneCard).join("") : (late.length ? '<div class="empty" style="padding:12px">今日の配置はありません。</div>' : '');
+  h += absentCard();
   $("app").innerHTML = h + '<div id="msg"></div>';
 }
 function refresh() { call("reportInit", [tok], function (d) { D.punch = d.punch; draw(); }); }
@@ -121,18 +132,48 @@ function startCard(it) {
     (it.departAt ? '<div class="done">✅ ' + tm(it.departAt) + " に出発報告しました</div>"
       : '<button class="go" data-dep="' + it.id + '">🚃 出発しました</button>') + "</div>";
 }
+function arriveCard(it) {
+  return '<div class="card' + (it.arriveAt ? " ok" : "") + '">' + head(it) +
+    (it.arriveAt ? '<div class="done">✅ ' + tm(it.arriveAt) + " に現着報告しました</div>"
+      : '<div class="note">現場に着いたら押してください。スマホの位置情報を一緒に送ります（「許可」を押してください）。</div><button class="go" data-arr="' + it.id + '">📍 現着しました</button>') + "</div>";
+}
+function absentCard() {
+  return '<div class="card" style="border:2px solid #E5322D"><div class="dt" style="color:#B42318">欠勤・遅刻の連絡</div>' +
+    '<div class="sub" style="margin-top:6px">休む・遅れるときは、すぐに管制へ電話してください。</div>' +
+    (D.tel ? '<a class="go" style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:#E5322D;color:#fff" href="tel:' + esc(D.tel) + '">📞 管制に電話する（' + esc(D.tel) + '）</a>' : '') + "</div>";
+}
+function minOpts(sel, maxMin, ph) {
+  var o = '<option value="">' + ph + "</option>";
+  for (var m = 15; m <= maxMin; m += 15) o += '<option value="' + m + '"' + (String(sel) === String(m) ? " selected" : "") + ">" + (m >= 60 ? Math.floor(m / 60) + "時間" : "") + (m % 60 ? m % 60 + "分" : "") + "</option>";
+  return o;
+}
+function endOpts(end, sel, sign, ph) {
+  var e = min(end), o = '<option value="">' + ph + "</option>";
+  for (var m = 15; m <= 6 * 60; m += 15) { var t = hm(e + sign * m); o += '<option value="' + t + '"' + (sel === t ? " selected" : "") + ">" + t + "（予定より " + (m >= 60 ? Math.floor(m / 60) + "時間" : "") + (m % 60 ? m % 60 + "分" : "") + (sign > 0 ? "おそい" : "早い") + "）</option>"; }
+  return o;
+}
 function doneCard(it) {
   if (it.doneAt) {
     return '<div class="card ok">' + head(it) + '<div class="done">✅ ' + tm(it.doneAt) + " に完了報告しました<br>" +
-      (Number(it.ot) > 0 ? "残業あり（" + esc(it.actualEnd) + " まで）" : "残業なし") + "<br>交通費：" +
+      (Number(it.ot) > 0 ? "残業あり（" + esc(it.actualEnd) + " まで）" : "残業なし") + (Number(it.lateMin) > 0 ? "<br>遅刻 " + esc(it.lateMin) + "分" : "") + (Number(it.earlyMin) > 0 ? "<br>早退 " + esc(it.earlyMin) + "分" : "") + "<br>交通費：" +
       (Number(it.fare) > 0 ? "実費 " + esc(it.fare) + "円" : esc(it.transport || "なし")) + "</div></div>";
   }
   var f = F[it.id], h = '<div class="card">' + head(it);
-  h += "<h3>残業はありましたか？</h3><div class=\"seg\">" + seg(it.id, "ot", false, "なし（予定どおり）", f.ot === false) + seg(it.id, "ot", true, "あり", f.ot === true) + "</div>";
-  if (f.ot) {
-    var e = min(it.end), opts = '<option value="">終わった時刻を選ぶ</option>';
-    for (var m = 15; m <= 6 * 60; m += 15) opts += '<option value="' + hm(e + m) + '"' + (f.end === hm(e + m) ? " selected" : "") + ">" + hm(e + m) + "（予定より " + (m >= 60 ? Math.floor(m / 60) + "時間" : "") + (m % 60 ? m % 60 + "分" : "") + "）</option>";
-    h += '<div style="margin-top:8px"><select data-end="' + it.id + '">' + opts + "</select></div>";
+  h += "<h3>遅刻しましたか？</h3><div class=\"seg\">" + seg(it.id, "late", false, "していない", f.late === false) + seg(it.id, "late", true, "遅刻した", f.late === true) + "</div>";
+  if (f.late) h += '<div style="margin-top:8px"><select data-f="lateMin" data-fid="' + it.id + '">' + minOpts(f.lateMin, 240, "どれくらい遅れた？") + "</select></div>";
+  h += "<h3>終わり方</h3><div class=\"seg\">" + seg(it.id, "how", "plan", "予定どおり", f.how === "plan") + seg(it.id, "how", "ot", "残業した", f.how === "ot") +
+    seg(it.id, "how", "siteEarly", "早く終わった（現場の都合）", f.how === "siteEarly") + seg(it.id, "how", "early", "早退した（自分の都合）", f.how === "early") + "</div>";
+  if (f.how === "ot") h += '<div style="margin-top:8px"><select data-end="' + it.id + '">' + endOpts(it.end, f.end, 1, "終わった時刻を選ぶ") + "</select></div>";
+  if (f.how === "siteEarly") h += '<div style="margin-top:8px"><select data-f="endEarly" data-fid="' + it.id + '">' + endOpts(it.end, f.endEarly, -1, "終わった時刻を選ぶ") + '</select><div class="note">現場の都合で早く終わったときは、日当から引きません。</div></div>';
+  if (f.how === "early") h += '<div style="margin-top:8px"><select data-f="earlyMin" data-fid="' + it.id + '">' + minOpts(f.earlyMin, 480, "どれくらい早く帰った？") + '</select><div class="note">自分の都合で早く帰ったときは、15分ごとに日当から引きます。</div></div>';
+  if (it.leader && it.others && it.others.length) {
+    h += '<h3>責任者の報告：ほかのスタッフ</h3><div class="note">同じ現場のスタッフに遅刻・残業があれば入れてください。なければそのままで大丈夫です。</div>';
+    it.others.forEach(function (o) {
+      var g = f.others[o.id];
+      h += '<div style="margin-top:8px;padding:8px;border:1px solid #D9D6CC;border-radius:10px"><b>' + esc(o.name) + "</b>" +
+        '<div class="row" style="gap:6px;margin-top:6px"><select data-o="late" data-oid="' + o.id + '" data-fid="' + it.id + '">' + minOpts(g.late, 240, "遅刻なし") + "</select>" +
+        '<select data-o="otEnd" data-oid="' + o.id + '" data-fid="' + it.id + '">' + endOpts(o.end || it.end, g.otEnd, 1, "残業なし") + "</select></div></div>";
+    });
   }
   h += "<h3>交通費</h3>";
   if (!it.event) {
@@ -158,9 +199,13 @@ document.addEventListener("click", function (e) {
   if (b.dataset.same) { var it = item(b.dataset.same), g = F[it.id]; g.fare = it.last.fare; g.sameRoute = it.last.route; return send(it); }
   if (b.dataset.dep) {
     b.disabled = true; b.textContent = "送っています…";
-    return geo().then(function (g) { call("reportDepart", [tok, b.dataset.dep, g], function (r) { item(b.dataset.dep).departAt = new Date().toISOString(); chat("只今出発しました"); if (D.emp) refresh(); else draw(); }, function () { b.disabled = false; b.textContent = "🚃 出発しました"; }); });
+    return geo().then(function (g) { call("reportDepart", [tok, b.dataset.dep, g], function (r) { item(b.dataset.dep).departAt = new Date().toISOString(); chat("出発しました"); if (D.emp) refresh(); else draw(); }, function () { b.disabled = false; b.textContent = "🚃 出発しました"; }); });
   }
   if (b.dataset.done) return send(item(b.dataset.done));
+  if (b.dataset.arr) {
+    b.disabled = true; b.textContent = "位置を取っています…";
+    return pos().then(function (g) { b.textContent = "送っています…"; call("reportArrive", [tok, b.dataset.arr, g], function (r) { item(b.dataset.arr).arriveAt = new Date().toISOString(); chat("現着しました"); draw(); if (!g) setTimeout(function () { alert2("位置を取れませんでした（時刻だけ記録しました）。スマホの設定でLINEの位置情報を「許可」にしてください。"); }, 50); }, function () { b.disabled = false; b.textContent = "📍 現着しました"; }); });
+  }
   if (b.dataset.punch) {
     b.disabled = true; b.textContent = "記録しています…";
     return geo().then(function (g) { call("punch", [tok, b.dataset.punch, g], function (r) { refresh(); setTimeout(function () { alert2ok(r.msg); }, 50); }, function () { draw(); }); });
@@ -169,14 +214,21 @@ document.addEventListener("click", function (e) {
 document.addEventListener("change", function (e) {
   var t = e.target;
   if (t.dataset.end) F[t.dataset.end].end = t.value;
+  if (t.dataset.f) F[t.dataset.fid][t.dataset.f] = t.value;
+  if (t.dataset.o) F[t.dataset.fid].others[t.dataset.oid][t.dataset.o] = t.value;
   if (t.dataset.st) { F[t.dataset.st].st = t.value; draw(); }
 });
 document.addEventListener("input", function (e) { if (e.target.dataset.fare) F[e.target.dataset.fare].fare = e.target.value; });
 
 function send(it) {
-  var f = F[it.id], o = { ot: f.ot === true, end: f.end };
-  if (f.ot === null) return alert2("残業の「なし／あり」を選んでください");
-  if (f.ot && !f.end) return alert2("終わった時刻を選んでください");
+  var f = F[it.id], o = { ot: f.how === "ot", end: f.end, how: f.how, late: f.late ? Number(f.lateMin) || 0 : 0 };
+  if (f.late === null) return alert2("遅刻の「していない／遅刻した」を選んでください");
+  if (f.late && !f.lateMin) return alert2("どれくらい遅れたかを選んでください");
+  if (!f.how) return alert2("終わり方を選んでください");
+  if (f.how === "ot" && !f.end) return alert2("終わった時刻を選んでください");
+  if (f.how === "siteEarly") { if (!f.endEarly) return alert2("終わった時刻を選んでください"); o.endEarly = f.endEarly; }
+  if (f.how === "early") { if (!f.earlyMin) return alert2("どれくらい早く帰ったかを選んでください"); o.early = Number(f.earlyMin); }
+  if (it.leader && it.others) o.others = it.others.map(function (x) { var g = f.others[x.id]; return { id: x.id, late: Number(g.late) || 0, otEnd: g.otEnd || "" }; }).filter(function (x) { return x.late || x.otEnd; });
   if (it.event) {
     var ls = Object.keys(f.lines).filter(function (k) { return f.lines[k]; });
     o.fareMode = "event"; o.fare = f.fare;
@@ -190,9 +242,9 @@ function send(it) {
   var btn = document.querySelector('[data-done="' + it.id + '"]'); if (btn) { btn.disabled = true; btn.textContent = "送っています…"; }
   o.clockOut = !!D.emp && !it.late && D.items.filter(function (x) { return !x.doneAt && !x.late && x.id !== it.id; }).length === 0;
   geo().then(function (g) { call("reportDone", [tok, it.id, o, g], function (r) {
-    it.doneAt = new Date().toISOString(); it.ot = r.ot; it.actualEnd = f.ot ? f.end : it.end;
+    it.doneAt = new Date().toISOString(); it.ot = r.ot; it.actualEnd = f.how === "ot" ? f.end : f.how === "siteEarly" ? f.endEarly : it.end;
     if (it.event) it.fare = f.fare; else it.transport = f.transport;
-    chat("業務完了いたしました"); if (D.emp) refresh(); else draw();
+    chat("退勤しました"); if (D.emp) refresh(); else draw();
   }, function () { if (btn) { btn.disabled = false; btn.textContent = "✅ 業務完了を報告する"; } }); });
 }
 </script>

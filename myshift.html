@@ -70,7 +70,7 @@ function start(d) {
   d.months.forEach(function (m, i) { if (m.published && !m.confirmedAt) cur = i; });
   draw(true);
 }
-var WISH = { "日勤のみ": ["日勤", "d"], "夜勤のみ": ["夜勤", "n"], "日勤・夜勤ともに可": ["日勤・夜勤OK", "b"], "不可": ["×", "x"] };
+var WISH = { "日勤のみ": ["日勤", "d"], "夜勤のみ": ["夜勤", "n"], "日勤・夜勤ともに可": ["日勤・夜勤OK", "b"], "不可": ["×", "x"], "出勤": ["出勤", "b"], "休み": ["休み", "x"], "有給": ["有給", "x"] };
 function mates(x) {
   if (!x.same.length && !x.other.length) return "";
   return '<div class="mates">' + (x.same.length ? "<b>同じ班：</b>" + x.same.map(esc).join("・") + "<br>" : "") + (x.other.length ? "<b>" + (x.same.length ? "同じ現場：" : "一緒に入る人：") + "</b>" + x.other.map(esc).join("・") : "") + "</div>";
