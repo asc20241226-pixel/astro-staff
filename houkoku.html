@@ -45,6 +45,7 @@ var SEND_CHAT = true;   /* true にすると、押したときにチャットに
 var LINES = ["JR", "阪急", "阪神", "京阪", "近鉄", "南海", "大阪メトロ", "北大阪急行", "大阪モノレール", "泉北高速", "能勢電鉄", "神戸市営地下鉄", "京都市営地下鉄", "山陽電鉄", "市バス", "その他のバス", "その他"];
 var MODE = /m=done/.test(location.search + location.hash) ? "done" : /m=arrive/.test(location.search + location.hash) ? "arrive" : "start";
 var tok = "", D = null, F = {};
+var DEMO = /demo=1/.test(location.search + location.hash), DOPT = DEMO ? { demo: 1 } : {};
 function $(i) { return document.getElementById(i); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function err(e) { alert2(e && e.message || e); }
@@ -80,9 +81,17 @@ $("ttl").textContent = MODE === "done" ? "ASTRO 業務完了報告" : MODE === "
 document.title = $("ttl").textContent;
 liff.init({ liffId: LIFF_ID }).then(function () {
   if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
-  tok = liff.getIDToken(); call("reportInit", [tok], start);
+  tok = liff.getIDToken(); call("reportInit", [tok, DOPT], start);
 }).catch(err);
 
+/* デモ（中川さん用）：上に切り替えの帯を出す */
+function demoBar() {
+  if (!D || !D.canDemo) return "";
+  if (!DEMO) return '<div style="text-align:right;margin-bottom:8px"><a href="houkoku.html?' + (MODE === "done" ? "m=done&" : MODE === "arrive" ? "m=arrive&" : "") + 'demo=1" style="font-size:12px;color:#2F6FDE">🧪 デモ画面を見る</a></div>';
+  var l = function (href, t) { return '<a href="' + href + '" style="display:inline-block;margin:4px 6px 0 0;padding:6px 10px;border-radius:8px;background:#fff;border:1px solid #E0B400;color:#141A2E;text-decoration:none;font-size:12px;font-weight:700">' + t + "</a>"; };
+  return '<div style="background:#FFF4C2;border:2px solid #E0B400;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.6"><b>🧪 デモ表示です</b>（押しても記録されません）<br>' +
+    l("index.html?demo=arb", "シフト提出（アルバイト）") + l("index.html?demo=emp", "シフト提出（社員）") + l("houkoku.html?demo=1", "出発報告") + l("houkoku.html?m=arrive&demo=1", "現着") + l("houkoku.html?m=done&demo=1", "業務完了報告") + l("houkoku.html" + (MODE === "done" ? "?m=done" : MODE === "arrive" ? "?m=arrive" : ""), "← 通常にもどる") + "</div>";
+}
 function start(d) {
   D = d;
   if (!d.ok) { $("app").innerHTML = '<div class="empty">まだスタッフ登録が終わっていないため、使えません。<br>メニュー上段まん中の「スタッフ登録」から登録してください。会社の確認が終わると使えるようになります。</div>'; return; }
@@ -111,10 +120,10 @@ function punchCard() {
   return h + "</div>";
 }
 function draw() {
-  if (MODE === "arrive") { $("app").innerHTML = (D.items.length ? D.items.map(arriveCard).join("") : '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>') + '<div id="msg"></div>'; return; }
-  if (MODE !== "done") { $("app").innerHTML = punchCard() + D.items.map(startCard).join("") + '<div id="msg"></div>'; return; }
+  if (MODE === "arrive") { $("app").innerHTML = demoBar() + (D.items.length ? D.items.map(arriveCard).join("") : '<div class="empty">今日の配置が見つかりません。<br>管制に連絡してください。</div>') + '<div id="msg"></div>'; return; }
+  if (MODE !== "done") { $("app").innerHTML = demoBar() + punchCard() + D.items.map(startCard).join("") + '<div id="msg"></div>'; return; }
   var now = D.items.filter(function (x) { return !x.late; }), late = D.items.filter(function (x) { return x.late; });
-  var h = punchCard();
+  var h = demoBar() + punchCard();
   if (late.length) {
     var left = late.filter(function (x) { return !x.doneAt; }).length;
     h += '<div class="card" style="border:2px solid #E5322D;background:#FFF5F5"><div class="dt" style="color:#B42318">⚠ まだ報告していない勤務' + (left ? '（' + left + '件）' : '') + '</div>' +
@@ -126,7 +135,7 @@ function draw() {
   h += absentCard();
   $("app").innerHTML = h + '<div id="msg"></div>';
 }
-function refresh() { call("reportInit", [tok], function (d) { D.punch = d.punch; draw(); }); }
+function refresh() { call("reportInit", [tok, DOPT], function (d) { D.punch = d.punch; draw(); }); }
 function startCard(it) {
   return '<div class="card' + (it.departAt ? " ok" : "") + '">' + head(it) +
     (it.departAt ? '<div class="done">✅ ' + tm(it.departAt) + " に出発報告しました</div>"
@@ -242,7 +251,7 @@ document.addEventListener("click", function (e) {
   }
   if (b.dataset.punch) {
     b.disabled = true; b.textContent = "記録しています…";
-    return geo().then(function (g) { call("punch", [tok, b.dataset.punch, g], function (r) { refresh(); setTimeout(function () { alert2ok(r.msg); }, 50); }, function () { draw(); }); });
+    return geo().then(function (g) { call("punch", [tok, b.dataset.punch, g, DOPT], function (r) { refresh(); setTimeout(function () { alert2ok(r.msg); }, 50); }, function () { draw(); }); });
   }
 });
 document.addEventListener("change", function (e) {
