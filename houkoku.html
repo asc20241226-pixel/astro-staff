@@ -138,9 +138,15 @@ function arriveCard(it) {
       : '<div class="note">現場に着いたら押してください。スマホの位置情報を一緒に送ります（「許可」を押してください）。</div><button class="go" data-arr="' + it.id + '">📍 現着しました</button>') + "</div>";
 }
 function absentCard() {
-  return '<div class="card" style="border:2px solid #E5322D"><div class="dt" style="color:#B42318">欠勤・遅刻の連絡</div>' +
-    '<div class="sub" style="margin-top:6px">休む・遅れるときは、すぐに管制へ電話してください。</div>' +
-    (D.tel ? '<a class="go" style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:#E5322D;color:#fff" href="tel:' + esc(D.tel) + '">📞 管制に電話する（' + esc(D.tel) + '）</a>' : '') + "</div>";
+  var h = '<div class="card" style="border:2px solid #E5322D"><div class="dt" style="color:#B42318">欠勤・遅刻の連絡（緊急連絡先）</div>' +
+    '<div class="sub" style="margin-top:6px">休む・遅れるときは、すぐに電話してください。つながらないときは、下の順に電話してください。</div>';
+  (D.contacts || []).forEach(function (g) {
+    h += '<div style="margin-top:10px;font-size:13px;font-weight:800;color:#B42318">' + esc(g.step) + "</div>";
+    g.people.forEach(function (p) {
+      h += '<a class="go" style="display:flex;align-items:center;justify-content:center;text-decoration:none;background:#E5322D;color:#fff;margin-top:6px;height:50px" href="tel:' + esc(p.tel.replace(/-/g, "")) + '">📞 ' + esc(p.name) + "（" + esc(p.tel) + "）</a>";
+    });
+  });
+  return h + "</div>";
 }
 function minOpts(sel, maxMin, ph) {
   var o = '<option value="">' + ph + "</option>";
