@@ -196,16 +196,31 @@ function doneCard(it) {
   } else {
     /* まずNAVITIMEで経路と運賃を出して、使った経路を選ぶ（金額は自動で入る） */
     if (!f.manual) {
-      h += '<button class="go" style="background:#2F6FDE;color:#fff;margin-top:4px" data-navi="' + it.id + '"' + (f.naviBusy ? " disabled" : "") + ">" + (f.naviBusy ? "調べています…" : "🔍 経路と運賃を調べる（NAVITIME）") + "</button>";
+      /* 回った順番：自宅 → 駅 → 駅 → … → 自宅 */
+      if (!f.stops) f.stops = it.stations.length ? [it.stations[0]] : [];
+      h += '<div class="note" style="font-size:13px;color:#141A2E"><b>回った順番</b>（現場を何か所か回ったときは、駅を順番に足してください）</div>';
+      h += '<div style="margin-top:6px;font-size:14px;line-height:2"><b>🏠 自宅（' + esc(D.home || "未登録") + '）</b>';
+      f.stops.forEach(function (sname, i) {
+        h += ' → <span style="display:inline-block;background:#EAF1FF;border:1px solid #2F6FDE;border-radius:8px;padding:0 8px">' + (i + 1) + '. ' + esc(sname) + ' <button data-delstop="' + i + '" data-fid="' + it.id + '" style="border:0;background:none;color:#B42318;font-weight:900">✕</button></span>';
+      });
+      h += f.noReturn ? ' → <b>（自宅に戻らない）</b>' : ' → <b>🏠 自宅</b>';
+      h += "</div>";
+      h += '<div class="row" style="gap:6px;margin-top:6px"><input type="text" placeholder="次に行った現場の最寄り駅（例 京橋）" data-stopin="' + it.id + '" value="' + esc(f.stopIn || "") + '"><button class="same" style="width:auto;margin:0;padding:0 14px" data-addstop="' + it.id + '">＋ 足す</button></div>';
+      h += '<label style="display:block;margin-top:6px;font-size:13px"><input type="checkbox" data-noret="' + it.id + '"' + (f.noReturn ? " checked" : "") + ' style="width:auto;height:auto"> 最後は自宅に戻らなかった</label>';
+      h += '<button class="go" style="background:#2F6FDE;color:#fff;margin-top:8px" data-navi="' + it.id + '"' + (f.naviBusy ? " disabled" : "") + ">" + (f.naviBusy ? "調べています…" : "🔍 この順番で経路と運賃を調べる（NAVITIME）") + "</button>";
       if (f.naviErr) h += '<div class="note ng">' + esc(f.naviErr) + "</div>";
-      if (f.naviList) {
-        h += '<div class="note">' + esc(f.naviFrom || "") + " から。使った経路をタップしてください（金額は往復）</div>";
-        f.naviList.forEach(function (x, i) {
-          var on = f.navi === i;
-          h += '<button data-pick="' + i + '" data-fid="' + it.id + '" style="display:block;width:100%;text-align:left;margin-top:6px;padding:10px 12px;border-radius:10px;border:2px solid ' + (on ? "#2F6FDE" : "#D9D6CC") + ";background:" + (on ? "#EAF1FF" : "#fff") + ';font-size:14px;color:#141A2E">' +
-            "<b style=\"font-size:17px\">往復 " + x.round.toLocaleString() + "円</b>　<small>（片道 " + x.oneway.toLocaleString() + "円" + (i === 0 ? "・いちばん安い" : "") + "）</small><br>" +
-            esc(x.from) + " → " + esc(x.to) + "<br><small>" + esc(x.lines) + "／約" + x.min + "分・乗換" + x.transfer + "回</small>" + (on ? "<br><b style=\"color:#2F6FDE\">✓ これを選びました</b>" : "") + "</button>";
+      if (f.legs) {
+        var tot = 0;
+        f.legs.forEach(function (l, li) {
+          var pick = f.picks[li] || 0; tot += l.options[pick].oneway;
+          h += '<div style="margin-top:12px;font-weight:900;font-size:14px">区間' + (li + 1) + '：' + esc(l.from) + ' → ' + esc(l.to) + "</div>";
+          l.options.forEach(function (x, i) {
+            var on = pick === i;
+            h += '<button data-pick="' + i + '" data-leg="' + li + '" data-fid="' + it.id + '" style="display:block;width:100%;text-align:left;margin-top:6px;padding:8px 12px;border-radius:10px;border:2px solid ' + (on ? "#2F6FDE" : "#D9D6CC") + ";background:" + (on ? "#EAF1FF" : "#fff") + ';font-size:13px;color:#141A2E">' +
+              (on ? "✓ " : "") + "<b style=\"font-size:16px\">" + x.oneway.toLocaleString() + "円</b>" + (i === 0 ? " <small>いちばん安い</small>" : "") + "<br><small>" + esc(x.lines) + "／約" + x.min + "分・乗換" + x.transfer + "回</small></button>";
+          });
         });
+        h += '<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#141A2E;color:#FFCC00;font-weight:900;font-size:16px">交通費 合計 ' + tot.toLocaleString() + "円（" + f.legs.length + "区間）</div>";
       }
       h += '<button class="same" style="margin-top:10px" data-manual="' + it.id + '">見つからない・違う経路を使った（手で入力する）</button>';
     } else {
@@ -236,14 +251,16 @@ document.addEventListener("click", function (e) {
   if (b.dataset.done) return send(item(b.dataset.done));
   if (b.dataset.navi) {
     var nf = F[b.dataset.navi]; nf.naviBusy = true; nf.naviErr = ""; draw();
-    return call("fareSearch", [tok, b.dataset.navi], function (r) {
+    return call("fareSearch", [tok, b.dataset.navi, { stops: nf.stops, noReturn: !!nf.noReturn }], function (r) {
       nf.naviBusy = false;
-      if (!r.ok) { nf.naviErr = r.reason; nf.naviList = null; } else { nf.naviList = r.routes; nf.naviFrom = r.home; nf.navi = null; }
+      if (!r.ok) { nf.naviErr = r.reason; nf.legs = null; } else { nf.legs = r.legs; nf.picks = r.legs.map(function () { return 0; }); nf.stops = r.stops; }
       draw();
     }, function () { nf.naviBusy = false; draw(); });
   }
-  if (b.dataset.pick != null && b.dataset.fid) { F[b.dataset.fid].navi = Number(b.dataset.pick); return draw(); }
-  if (b.dataset.manual) { F[b.dataset.manual].manual = true; F[b.dataset.manual].navi = null; return draw(); }
+  if (b.dataset.pick != null && b.dataset.leg != null) { F[b.dataset.fid].picks[Number(b.dataset.leg)] = Number(b.dataset.pick); return draw(); }
+  if (b.dataset.delstop != null) { var g1 = F[b.dataset.fid]; g1.stops.splice(Number(b.dataset.delstop), 1); g1.legs = null; return draw(); }
+  if (b.dataset.addstop) { var g2 = F[b.dataset.addstop], v2 = String(g2.stopIn || "").trim(); if (!v2) return alert2("駅名を入れてください"); g2.stops.push(v2); g2.stopIn = ""; g2.legs = null; return draw(); }
+  if (b.dataset.manual) { F[b.dataset.manual].manual = true; return draw(); }
   if (b.dataset.navion) { F[b.dataset.navion].manual = false; return draw(); }
   if (b.dataset.arr) {
     b.disabled = true; b.textContent = "位置を取っています…";
@@ -258,10 +275,11 @@ document.addEventListener("change", function (e) {
   var t = e.target;
   if (t.dataset.end) F[t.dataset.end].end = t.value;
   if (t.dataset.f) F[t.dataset.fid][t.dataset.f] = t.value;
+  if (t.dataset.noret) { F[t.dataset.noret].noReturn = t.checked; F[t.dataset.noret].legs = null; draw(); }
   if (t.dataset.o) F[t.dataset.fid].others[t.dataset.oid][t.dataset.o] = t.value;
   if (t.dataset.st) { F[t.dataset.st].st = t.value; draw(); }
 });
-document.addEventListener("input", function (e) { if (e.target.dataset.fare) F[e.target.dataset.fare].fare = e.target.value; });
+document.addEventListener("input", function (e) { if (e.target.dataset.fare) F[e.target.dataset.fare].fare = e.target.value; if (e.target.dataset.stopin) F[e.target.dataset.stopin].stopIn = e.target.value; });
 
 function send(it) {
   var f = F[it.id], o = { ot: f.how === "ot", end: f.end, how: f.how, late: f.late ? Number(f.lateMin) || 0 : 0 };
@@ -273,8 +291,8 @@ function send(it) {
   if (f.how === "early") { if (!f.earlyMin) return alert2("どれくらい早く帰ったかを選んでください"); o.early = Number(f.earlyMin); }
   if (it.leader && it.others) o.others = it.others.map(function (x) { var g = f.others[x.id]; return { id: x.id, late: Number(g.late) || 0, otEnd: g.otEnd || "" }; }).filter(function (x) { return x.late || x.otEnd; });
   if (it.event && !f.manual) {
-    if (f.navi == null) return alert2("「経路と運賃を調べる」を押して、使った経路を選んでください（見つからないときは手で入力できます）");
-    o.fareMode = "event"; o.naviIdx = f.navi;
+    if (!f.legs) return alert2("「経路と運賃を調べる」を押して、使った経路を選んでください（見つからないときは手で入力できます）");
+    o.fareMode = "event"; o.naviPick = f.picks;
   } else if (it.event) {
     var ls = Object.keys(f.lines).filter(function (k) { return f.lines[k]; });
     o.fareMode = "event"; o.fare = f.fare;
@@ -289,7 +307,7 @@ function send(it) {
   o.clockOut = !!D.emp && !it.late && D.items.filter(function (x) { return !x.doneAt && !x.late && x.id !== it.id; }).length === 0;
   geo().then(function (g) { call("reportDone", [tok, it.id, o, g], function (r) {
     it.doneAt = new Date().toISOString(); it.ot = r.ot; it.actualEnd = f.how === "ot" ? f.end : f.how === "siteEarly" ? f.endEarly : it.end;
-    if (it.event) it.fare = (!f.manual && f.naviList && f.navi != null) ? f.naviList[f.navi].round : f.fare; else it.transport = f.transport;
+    if (it.event) it.fare = (!f.manual && f.legs) ? f.legs.reduce(function (a, l, i) { return a + l.options[f.picks[i] || 0].oneway; }, 0) : f.fare; else it.transport = f.transport;
     chat("退勤しました"); if (D.emp) refresh(); else draw();
   }, function () { if (btn) { btn.disabled = false; btn.textContent = "✅ 業務完了を報告する"; } }); });
 }
